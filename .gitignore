@@ -1,0 +1,10 @@
+target/
+.env
+.env.*
+!.env.example
+.DS_Store
+._*
+Thumbs.db
+*~
+*.swp
+*.swo

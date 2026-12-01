@@ -1,0 +1,6 @@
+*
+!pom.xml
+!src/main/**/*.java
+!src/main/resources/application.yaml
+!src/test/**/*.java
+!openapi/openapi.yaml

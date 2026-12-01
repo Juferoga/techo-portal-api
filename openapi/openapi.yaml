@@ -1,0 +1,937 @@
+openapi: 3.0.3
+info:
+  title: Techo portal-api
+  version: 0.1.0
+  description: API del portal web y del bot. El navegador la alcanza bajo /api. Las rutas /bot/* solo se usan por la red interna.
+  license:
+    name: GPL-2.0-only
+    url: https://spdx.org/licenses/GPL-2.0-only.html
+tags:
+  - name: portal
+    description: Requiere identidad y un grupo permitido. Un recurso ajeno responde 404.
+  - name: bot
+    description: Requiere X-Api-Key y Remote-User. No depende del proveedor de identidad.
+  - name: operacion
+    description: Salud y métricas.
+security:
+  - gatewayIdentity: []
+  - albIdentity: []
+paths:
+  /health:
+    get:
+      tags: [operacion]
+      operationId: getHealth
+      summary: Salud del servicio
+      security: []
+      responses:
+        "200":
+          description: El servicio responde.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [UP]}
+  /metrics:
+    get:
+      tags: [operacion]
+      operationId: getMetrics
+      summary: Métricas en formato Prometheus
+      security: []
+      responses:
+        "200":
+          description: Métricas.
+          content:
+            text/plain:
+              schema: {type: string}
+  /session:
+    get:
+      tags: [portal]
+      operationId: getSession
+      summary: Identidad de quien llama
+      description: "Grupos: inquilinos, propietarios, tecnicos."
+      responses:
+        "200":
+          description: Sesión.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Session"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+  /home:
+    get:
+      tags: [portal]
+      operationId: getHome
+      summary: Resumen según el grupo
+      description: "Grupos: inquilinos, propietarios, tecnicos. Contratos activos, solicitudes sin cerrar ni cancelar y cuentas con saldo. El saldo solo llega a inquilinos."
+      responses:
+        "200":
+          description: Resumen.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Home"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /leases:
+    get:
+      tags: [portal]
+      operationId: listLeases
+      summary: Contratos propios
+      description: "Grupos: inquilinos, propietarios."
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200":
+          description: Página de contratos.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeasePage"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /leases/{leaseId}:
+    get:
+      tags: [portal]
+      operationId: getLease
+      summary: Detalle de un contrato propio
+      description: "Grupos: inquilinos, propietarios."
+      parameters:
+        - {$ref: "#/components/parameters/LeaseId"}
+      responses:
+        "200":
+          description: Contrato.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LeaseDetail"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /invoices:
+    get:
+      tags: [portal]
+      operationId: listInvoices
+      summary: Cuentas de cobro propias
+      description: "Grupos: inquilinos, propietarios."
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: {$ref: "#/components/schemas/InvoiceStatus"}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200":
+          description: Página de cuentas.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InvoicePage"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /invoices/{invoiceId}:
+    get:
+      tags: [portal]
+      operationId: getInvoice
+      summary: Detalle de una cuenta propia
+      description: "Grupos: inquilinos, propietarios."
+      parameters:
+        - {$ref: "#/components/parameters/InvoiceId"}
+      responses:
+        "200":
+          description: Cuenta.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InvoiceDetail"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /payments:
+    post:
+      tags: [portal]
+      operationId: registerPayment
+      summary: Registra un pago de una cuenta propia
+      description: "Grupos: inquilinos. La respuesta conserva el código de payments."
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, maxLength: 255}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PaymentOrder"}
+      responses:
+        "200":
+          description: Pago ya registrado con esa llave.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PaymentConfirmation"}
+        "201":
+          description: Pago registrado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PaymentConfirmation"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /payments/{paymentId}/receipt:
+    get:
+      tags: [portal]
+      operationId: getReceipt
+      summary: Recibo de un pago propio
+      description: "Grupos: inquilinos, propietarios."
+      parameters:
+        - {$ref: "#/components/parameters/PaymentId"}
+      responses:
+        "200":
+          description: Recibo.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /maintenance-requests:
+    get:
+      tags: [portal]
+      operationId: listMaintenanceRequests
+      summary: Solicitudes propias o asignadas
+      description: "Grupos: inquilinos, propietarios, tecnicos."
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200":
+          description: Página de solicitudes.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MaintenanceRequestPage"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [portal]
+      operationId: createMaintenanceRequest
+      summary: Crea una solicitud sobre un contrato propio
+      description: "Grupos: inquilinos."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewMaintenanceRequest"}
+      responses:
+        "201":
+          description: Solicitud creada.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /maintenance-requests/{requestId}:
+    get:
+      tags: [portal]
+      operationId: getMaintenanceRequest
+      summary: Detalle de una solicitud propia o asignada
+      description: "Grupos: inquilinos, propietarios, tecnicos."
+      parameters:
+        - {$ref: "#/components/parameters/RequestId"}
+      responses:
+        "200":
+          description: Solicitud.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      tags: [portal]
+      operationId: cancelMaintenanceRequest
+      summary: Cancela una solicitud propia
+      description: "Grupos: inquilinos."
+      parameters:
+        - {$ref: "#/components/parameters/RequestId"}
+      responses:
+        "204": {description: Solicitud cancelada.}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /maintenance-requests/{requestId}/start:
+    post:
+      tags: [portal]
+      operationId: startMaintenanceRequest
+      summary: Empieza una solicitud asignada a quien llama
+      description: "Grupos: tecnicos."
+      parameters:
+        - {$ref: "#/components/parameters/RequestId"}
+      responses:
+        "200":
+          description: Solicitud en curso.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /maintenance-requests/{requestId}/closure:
+    post:
+      tags: [portal]
+      operationId: closeMaintenanceRequest
+      summary: Cierra una solicitud asignada a quien llama
+      description: "Grupos: tecnicos."
+      parameters:
+        - {$ref: "#/components/parameters/RequestId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ClosureNotes"}
+      responses:
+        "200":
+          description: Solicitud cerrada.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /uploads:
+    post:
+      tags: [portal]
+      operationId: requestUpload
+      summary: Pide una URL para subir un adjunto
+      description: "Grupos: inquilinos con REPORT sobre una solicitud propia; tecnicos con EVIDENCE sobre una asignada."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UploadCommand"}
+      responses:
+        "201":
+          description: URL de carga.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UploadTicket"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /uploads/{attachmentId}/confirmation:
+    post:
+      tags: [portal]
+      operationId: confirmUpload
+      summary: Confirma un adjunto de una solicitud propia o asignada
+      description: "Grupos: inquilinos, tecnicos. La API comprueba la solicitud y reenvía requestId con Remote-User; maintenance comprueba que el adjunto sea de ella y que lo haya creado quien llama."
+      parameters:
+        - {$ref: "#/components/parameters/AttachmentId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfirmationCommand"}
+      responses:
+        "200":
+          description: Adjunto confirmado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Attachment"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /telegram-links:
+    post:
+      tags: [portal]
+      operationId: createTelegramLink
+      summary: Pide al bot un código para vincular Telegram
+      description: "Grupos: inquilinos, propietarios, tecnicos."
+      responses:
+        "201":
+          description: Código.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LinkCode"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /bot/balance:
+    get:
+      tags: [bot]
+      operationId: botGetBalance
+      summary: Saldo de quien escribe al bot
+      security:
+        - botApiKey: []
+          botUser: []
+      responses:
+        "200":
+          description: Saldo.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Balance"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /bot/leases:
+    get:
+      tags: [bot]
+      operationId: botListLeases
+      summary: Contratos activos de quien escribe al bot
+      security:
+        - botApiKey: []
+          botUser: []
+      responses:
+        "200":
+          description: Contratos activos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/Lease"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /bot/maintenance-requests:
+    post:
+      tags: [bot]
+      operationId: botCreateMaintenanceRequest
+      summary: Crea una solicitud con prioridad MEDIUM
+      security:
+        - botApiKey: []
+          botUser: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BotMaintenanceRequest"}
+      responses:
+        "201":
+          description: Solicitud creada.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /bot/uploads:
+    post:
+      tags: [bot]
+      operationId: botRequestUpload
+      summary: Pide una URL para subir un adjunto REPORT
+      security:
+        - botApiKey: []
+          botUser: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BotUploadCommand"}
+      responses:
+        "201":
+          description: URL de carga.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UploadTicket"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /bot/uploads/{attachmentId}/confirmation:
+    post:
+      tags: [bot]
+      operationId: botConfirmUpload
+      summary: Confirma un adjunto de una solicitud propia
+      security:
+        - botApiKey: []
+          botUser: []
+      parameters:
+        - {$ref: "#/components/parameters/AttachmentId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfirmationCommand"}
+      responses:
+        "200":
+          description: Adjunto confirmado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Attachment"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+components:
+  securitySchemes:
+    gatewayIdentity:
+      type: apiKey
+      in: header
+      name: Remote-User
+      description: Con IDENTITY_PROVIDER en gateway-headers. Solo la pone la entrada, junto con Remote-Email, Remote-Name y Remote-Groups.
+    albIdentity:
+      type: apiKey
+      in: header
+      name: x-amzn-oidc-data
+      description: Con IDENTITY_PROVIDER en alb-oidc. JWT firmado por el ALB.
+    botApiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+    botUser:
+      type: apiKey
+      in: header
+      name: Remote-User
+      description: Usuario del chat vinculado. Solo cuenta junto con una X-Api-Key válida.
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: {type: integer, minimum: 0, default: 0}
+    Size:
+      name: size
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    LeaseId:
+      name: leaseId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    InvoiceId:
+      name: invoiceId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AttachmentId:
+      name: attachmentId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Problem:
+      description: Error según RFC 9457.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, detail, code, requestId, errors]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        code: {type: string}
+        requestId: {type: string}
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}
+    Session:
+      type: object
+      required: [userId, name, email, groups]
+      properties:
+        userId: {type: string}
+        name: {type: string}
+        email: {type: string}
+        groups:
+          type: array
+          items: {type: string}
+    Home:
+      type: object
+      required: [leases, openRequests, pendingInvoices]
+      properties:
+        balance: {$ref: "#/components/schemas/Balance"}
+        leases:
+          type: array
+          items: {$ref: "#/components/schemas/Lease"}
+        openRequests:
+          type: array
+          items: {$ref: "#/components/schemas/MaintenanceRequest"}
+        pendingInvoices:
+          type: array
+          items: {$ref: "#/components/schemas/Invoice"}
+    LeaseStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, TERMINATED, EXPIRED]
+    Lease:
+      type: object
+      required: [id, unitId, unitCode, buildingName, tenantUserId, ownerUserId, rentAmount, paymentDay, startDate, endDate, status, version]
+      properties:
+        id: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        unitCode: {type: string}
+        buildingName: {type: string}
+        tenantUserId: {type: string}
+        ownerUserId: {type: string}
+        rentAmount: {type: integer, format: int64}
+        paymentDay: {type: integer}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        status: {$ref: "#/components/schemas/LeaseStatus"}
+        version: {type: integer, format: int64}
+    LeaseDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Lease"}
+        - type: object
+          required: [guarantors, documents, rentChanges]
+          properties:
+            guarantors:
+              type: array
+              items:
+                type: object
+                properties:
+                  fullName: {type: string}
+                  documentNumber: {type: string}
+                  phone: {type: string}
+                  email: {type: string}
+            documents:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: {type: string, format: uuid}
+                  kind: {type: string, enum: [CONTRACT, IDENTIFICATION, OTHER]}
+                  fileName: {type: string}
+                  createdAt: {type: string, format: date-time}
+            rentChanges:
+              type: array
+              items:
+                type: object
+                properties:
+                  ipcYear: {type: integer}
+                  effectiveDate: {type: string, format: date}
+                  previousAmount: {type: integer, format: int64}
+                  newAmount: {type: integer, format: int64}
+    LeasePage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Lease"}
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    InvoiceStatus:
+      type: string
+      enum: [PENDING, PARTIAL, PAID, OVERDUE]
+    Invoice:
+      type: object
+      required: [id, leaseId, unitId, tenantUserId, ownerUserId, period, issueDate, dueDate, totalAmount, paidAmount, pendingAmount, status]
+      properties:
+        id: {type: string, format: uuid}
+        leaseId: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        tenantUserId: {type: string}
+        ownerUserId: {type: string}
+        period: {type: string}
+        issueDate: {type: string, format: date}
+        dueDate: {type: string, format: date}
+        totalAmount: {type: integer, format: int64}
+        paidAmount: {type: integer, format: int64}
+        pendingAmount: {type: integer, format: int64}
+        status: {$ref: "#/components/schemas/InvoiceStatus"}
+    InvoiceDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Invoice"}
+        - type: object
+          required: [items, payments]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  concept: {type: string, enum: [RENT, LATE_INTEREST, OTHER]}
+                  description: {type: string}
+                  amount: {type: integer, format: int64}
+            payments:
+              type: array
+              items: {$ref: "#/components/schemas/Payment"}
+    InvoicePage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Invoice"}
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    PaymentMethod:
+      type: string
+      enum: [SIMULATED_TRANSFER, SIMULATED_CARD, SIMULATED_CASH]
+    Payment:
+      type: object
+      required: [id, invoiceId, amount, method, paidAt]
+      properties:
+        id: {type: string, format: uuid}
+        invoiceId: {type: string, format: uuid}
+        amount: {type: integer, format: int64}
+        method: {$ref: "#/components/schemas/PaymentMethod"}
+        reference: {type: string}
+        paidAt: {type: string, format: date-time}
+    PaymentOrder:
+      type: object
+      required: [invoiceId, amount, method]
+      properties:
+        invoiceId: {type: string, format: uuid}
+        amount: {type: integer, format: int64, minimum: 1}
+        method: {$ref: "#/components/schemas/PaymentMethod"}
+    ReceiptStatus:
+      type: string
+      enum: [REQUESTED, READY, FAILED]
+    PaymentConfirmation:
+      type: object
+      required: [payment, invoice, receipt]
+      properties:
+        payment: {$ref: "#/components/schemas/Payment"}
+        invoice:
+          type: object
+          properties:
+            status: {$ref: "#/components/schemas/InvoiceStatus"}
+            pendingAmount: {type: integer, format: int64}
+        receipt:
+          type: object
+          properties:
+            id: {type: string, format: uuid}
+            number: {type: string}
+            status: {$ref: "#/components/schemas/ReceiptStatus"}
+    Receipt:
+      type: object
+      required: [id, paymentId, number, status]
+      properties:
+        id: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        number: {type: string}
+        status: {$ref: "#/components/schemas/ReceiptStatus"}
+        downloadUrl: {type: string}
+    Balance:
+      type: object
+      required: [tenantUserId, pendingAmount, overdueAmount, openInvoices]
+      properties:
+        tenantUserId: {type: string}
+        pendingAmount: {type: integer, format: int64}
+        overdueAmount: {type: integer, format: int64}
+        openInvoices: {type: integer}
+        nextDueDate: {type: string, format: date}
+    Category:
+      type: string
+      enum: [PLUMBING, ELECTRICAL, APPLIANCE, STRUCTURE, OTHER]
+    Priority:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
+    MaintenanceStatus:
+      type: string
+      enum: [OPEN, ASSIGNED, IN_PROGRESS, CLOSED, CANCELLED]
+    MaintenanceRequest:
+      type: object
+      required: [id, unitId, leaseId, tenantUserId, ownerUserId, category, priority, description, status, channel, createdAt]
+      properties:
+        unitCode:
+          type: string
+          description: Código de la unidad, tomado de contracts por la API. Falta si contracts no respondió.
+        buildingName:
+          type: string
+          description: Nombre del edificio, tomado de contracts por la API. Falta si contracts no respondió.
+        buildingAddress:
+          type: string
+          description: Dirección del edificio, tomada de contracts por la API. Falta si contracts no respondió.
+        id: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        leaseId: {type: string, format: uuid}
+        tenantUserId: {type: string}
+        ownerUserId: {type: string}
+        technicianUserId: {type: string}
+        category: {$ref: "#/components/schemas/Category"}
+        priority: {$ref: "#/components/schemas/Priority"}
+        description: {type: string}
+        status: {$ref: "#/components/schemas/MaintenanceStatus"}
+        channel: {type: string, enum: [web, admin, bot]}
+        createdAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+    MaintenanceRequestDetail:
+      allOf:
+        - {$ref: "#/components/schemas/MaintenanceRequest"}
+        - type: object
+          required: [attachments, history]
+          properties:
+            closingNotes: {type: string}
+            attachments:
+              type: array
+              items: {$ref: "#/components/schemas/Attachment"}
+            history:
+              type: array
+              items:
+                type: object
+                properties:
+                  fromStatus: {$ref: "#/components/schemas/MaintenanceStatus"}
+                  toStatus: {$ref: "#/components/schemas/MaintenanceStatus"}
+                  changedBy: {type: string}
+                  note: {type: string}
+                  changedAt: {type: string, format: date-time}
+    MaintenanceRequestPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/MaintenanceRequest"}
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    NewMaintenanceRequest:
+      type: object
+      required: [leaseId, category, priority, description]
+      properties:
+        leaseId: {type: string, format: uuid}
+        category: {$ref: "#/components/schemas/Category"}
+        priority: {$ref: "#/components/schemas/Priority"}
+        description: {type: string}
+    BotMaintenanceRequest:
+      type: object
+      required: [leaseId, category, description]
+      properties:
+        leaseId: {type: string, format: uuid}
+        category: {$ref: "#/components/schemas/Category"}
+        description: {type: string}
+    ClosureNotes:
+      type: object
+      required: [closingNotes]
+      properties:
+        closingNotes: {type: string}
+    UploadKind:
+      type: string
+      enum: [REPORT, EVIDENCE]
+    ContentType:
+      type: string
+      enum: [image/jpeg, image/png, image/webp]
+    UploadCommand:
+      type: object
+      required: [requestId, kind, fileName, contentType]
+      properties:
+        requestId: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/UploadKind"}
+        fileName: {type: string}
+        contentType: {$ref: "#/components/schemas/ContentType"}
+    BotUploadCommand:
+      type: object
+      required: [requestId, fileName, contentType]
+      properties:
+        requestId: {type: string, format: uuid}
+        kind: {type: string, enum: [REPORT], default: REPORT}
+        fileName: {type: string}
+        contentType: {$ref: "#/components/schemas/ContentType"}
+    UploadTicket:
+      type: object
+      required: [attachmentId, uploadUrl, expiresAt]
+      properties:
+        attachmentId: {type: string, format: uuid}
+        uploadUrl: {type: string}
+        expiresAt: {type: string, format: date-time}
+    ConfirmationCommand:
+      type: object
+      required: [requestId]
+      properties:
+        requestId: {type: string, format: uuid}
+    Attachment:
+      type: object
+      required: [id, kind, contentType, url]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/UploadKind"}
+        contentType: {$ref: "#/components/schemas/ContentType"}
+        url: {type: string}
+    LinkCode:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code: {type: string}
+        expiresAt: {type: string, format: date-time}

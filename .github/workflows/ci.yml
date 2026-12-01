@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["dev-v*", "staging-v*", "v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: Juferoga/techo-ci/.github/workflows/java.yml@main
+    with:
+      build-contexts: |
+        commons=Juferoga/techo-java-commons
+    secrets:
+      contexts-token: ${{ secrets.CONTEXTS_TOKEN }}

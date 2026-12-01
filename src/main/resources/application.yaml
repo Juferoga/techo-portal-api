@@ -1,0 +1,66 @@
+server:
+  port: ${PORT:8101}
+  shutdown: graceful
+  max-http-request-header-size: 32KB
+spring:
+  application:
+    name: portal-api
+  main:
+    banner-mode: "off"
+  threads:
+    virtual:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      accept-float-as-int: false
+      fail-on-unknown-properties: false
+    mapper:
+      allow-coercion-of-scalars: false
+management:
+  endpoints:
+    web:
+      base-path: /
+      discovery:
+        enabled: false
+      exposure:
+        include: prometheus
+      path-mapping:
+        prometheus: metrics
+  metrics:
+    tags:
+      application: portal-api
+      environment: ${APP_ENV:unknown}
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    org.springframework.web.servlet.PageNotFound: error
+techo:
+  identity:
+    provider: ${IDENTITY_PROVIDER:}
+    environment: ${APP_ENV:}
+    alb-arn: ${ALB_ARN:}
+    oidc-issuer: ${OIDC_ISSUER:}
+  bot:
+    api-key: ${API_KEY_BOT:}
+  upstream:
+    contracts-url: ${CONTRACTS_URL:}
+    payments-url: ${PAYMENTS_URL:}
+    maintenance-url: ${MAINTENANCE_URL:}
+    bot-url: ${BOT_URL:}
+    connect-timeout: 1s
+    request-timeout: 3s
+    retry-attempts: 3
+    retry-backoff: 100ms
+    breaker-window: 20
+    breaker-minimum-calls: 10
+    breaker-failure-rate: 50
+    breaker-open-duration: 10s
+  locations:
+    lifetime: 60s
+    budget: 2s
